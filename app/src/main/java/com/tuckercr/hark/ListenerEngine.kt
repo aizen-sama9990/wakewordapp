@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
@@ -101,6 +102,7 @@ class ListenerEngine(
                 chimePlayer.play(alertSettings)
                 vibrateForWakeWord()
                 postWakeWordNotification()
+                triggerTermuxTest()
                 // Stop and start again to clear the hypothesis buffer for the next detection
                 recognizer?.stop()
                 recognizer?.startListening(HOT_WORD_SEARCH)
@@ -238,6 +240,29 @@ class ListenerEngine(
             @Suppress("DEPRECATION")
             (application.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
                 ?.vibrate(pattern, -1)
+        }
+    }
+
+
+    private fun triggerTermuxTest() {
+        val intent = Intent().apply {
+            setClassName("com.termux", "com.termux.app.RunCommandService")
+            action = "com.termux.RUN_COMMAND"
+            putExtra(
+                "com.termux.RUN_COMMAND_PATH",
+                "/data/data/com.termux/files/home/NEXUS/wake_test.sh"
+            )
+            putExtra(
+                "com.termux.RUN_COMMAND_WORKDIR",
+                "/data/data/com.termux/files/home/NEXUS"
+            )
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+        }
+
+        try {
+            application.startService(intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not trigger Termux", e)
         }
     }
 
