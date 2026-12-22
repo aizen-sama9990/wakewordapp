@@ -244,6 +244,12 @@ class ListenerEngine(
     }
 
     private fun triggerTermuxTest() {
+        android.widget.Toast.makeText(
+            application,
+            "HARK REACHED TERMUX TRIGGER!",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
+
         val intent = Intent().apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
             action = "com.termux.RUN_COMMAND"
