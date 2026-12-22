@@ -243,7 +243,6 @@ class ListenerEngine(
         }
     }
 
-
     private fun triggerTermuxTest() {
         val intent = Intent().apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
