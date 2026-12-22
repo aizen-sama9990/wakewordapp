@@ -263,9 +263,11 @@ class ListenerEngine(
         }
 
         try {
-            application.startService(intent)
+            Log.i(TAG, "NEXUS: Attempting to start Termux")
+            val result = application.startService(intent)
+            Log.i(TAG, "NEXUS: Termux startService result = $result")
         } catch (e: Exception) {
-            Log.e(TAG, "Could not trigger Termux", e)
+            Log.e(TAG, "NEXUS: Could not trigger Termux", e)
         }
     }
 
