@@ -249,7 +249,11 @@ class ListenerEngine(
             action = "com.termux.RUN_COMMAND"
             putExtra(
                 "com.termux.RUN_COMMAND_PATH",
-                "/data/data/com.termux/files/home/NEXUS/wake_test.sh",
+                "/data/data/com.termux/files/usr/bin/bash",
+            )
+            putExtra(
+                "com.termux.RUN_COMMAND_ARGUMENTS",
+                arrayOf("/data/data/com.termux/files/home/NEXUS/wake_test.sh"),
             )
             putExtra(
                 "com.termux.RUN_COMMAND_WORKDIR",
