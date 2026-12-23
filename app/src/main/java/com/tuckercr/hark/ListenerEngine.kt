@@ -6,7 +6,11 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -76,9 +80,41 @@ class ListenerEngine(
     var isRunning: Boolean = false
         private set
 
+    private var loggedIgnored = false
+    private var micWatcher: AudioManager.AudioRecordingCallback? = null
+
+    private fun log(message: String) = HarkLog.add(application, message)
+
+    /** Logs every active recording, so a silenced microphone shows up. Source 6 is what Hark uses. */
+    private fun watchMic() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        runCatching {
+            val watcher =
+                object : AudioManager.AudioRecordingCallback() {
+                    override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
+                        val seen = configs.joinToString { "source=${it.clientAudioSource} silenced=${it.isClientSilenced}" }
+                        log("mic: [$seen]")
+                    }
+                }
+            application
+                .getSystemService(AudioManager::class.java)
+                .registerAudioRecordingCallback(watcher, Handler(Looper.getMainLooper()))
+            micWatcher = watcher
+        }
+    }
+
+    private fun unwatchMic() {
+        val watcher = micWatcher ?: return
+        runCatching {
+            application.getSystemService(AudioManager::class.java).unregisterAudioRecordingCallback(watcher)
+        }
+        micWatcher = null
+    }
+
     internal val recognitionListener =
         object : RecognitionListener {
             override fun onBeginningOfSpeech() {
+                log("speech start")
                 _state.update { it.copy(micState = MicState.SPEAKING) }
             }
 
@@ -95,7 +131,13 @@ class ListenerEngine(
                 // not stay deaf until someone dismisses a screen, so re-arm by time instead.
                 val last = lastDetectionAt
                 val time = now()
-                if (last != null && time - last < COOLDOWN_MS) return
+                if (last != null && time - last < COOLDOWN_MS) {
+                    if (!loggedIgnored) log("detection ignored: cooldown, ${time - last} ms after the last")
+                    loggedIgnored = true
+                    return
+                }
+                loggedIgnored = false
+                log("DETECTED: $text")
                 lastDetectionAt = time
 
                 _state.update { it.copy(wakeWordTriggered = text, micState = MicState.OFF) }
@@ -104,8 +146,9 @@ class ListenerEngine(
                 postWakeWordNotification()
                 triggerTermuxTest()
                 // Stop and start again to clear the hypothesis buffer for the next detection
-                recognizer?.stop()
-                recognizer?.startListening(HOT_WORD_SEARCH)
+                val stopped = recognizer?.stop()
+                val started = recognizer?.startListening(HOT_WORD_SEARCH)
+                log("restart: stopped=$stopped started=$started")
             }
 
             override fun onResult(hypothesis: Hypothesis?) {
@@ -114,6 +157,7 @@ class ListenerEngine(
 
             override fun onError(e: Exception) {
                 Log.e(TAG, "onError()", e)
+                log("ERROR from recognizer: ${e.message}")
             }
 
             override fun onTimeout() {}
@@ -123,6 +167,8 @@ class ListenerEngine(
     fun start() {
         if (isRunning) return
         isRunning = true
+        log("engine start")
+        watchMic()
         runJob =
             scope.launch {
                 launch { preferencesManager.detectionActionFlow.collect { detectionAction = it } }
@@ -144,6 +190,8 @@ class ListenerEngine(
     /** Stops listening. Mute is kept, so a later [start] still respects it. */
     fun stop() {
         isRunning = false
+        log("engine stop")
+        unwatchMic()
         runJob?.cancel()
         runJob = null
         setupJob?.cancel()
@@ -179,6 +227,7 @@ class ListenerEngine(
 
     private suspend fun applyRecognizer() {
         withContext(ioDispatcher) {
+            if (recognizer != null) log("teardown")
             recognizer?.teardown()
             recognizer = null
         }
@@ -215,12 +264,14 @@ class ListenerEngine(
                 }
             newRecognizer.addKeyphraseSearch(HOT_WORD_SEARCH, wakeWord)
             newRecognizer.addListener(recognitionListener)
-            newRecognizer.startListening(HOT_WORD_SEARCH)
+            val started = newRecognizer.startListening(HOT_WORD_SEARCH)
+            log("setup: started=$started muted=${_state.value.isMuted}")
             recognizer = newRecognizer
             _state.update { it.copy(micState = MicState.LISTENING) }
             Log.d(TAG, "setup: listening for \"$wakeWord\"")
         } catch (e: IOException) {
             Log.e(TAG, "setup() failed", e)
+            log("setup FAILED: ${e.message}")
             _state.update { it.copy(micState = MicState.DISABLED_NO_PERMISSION) }
         }
     }
@@ -266,8 +317,10 @@ class ListenerEngine(
             Log.i(TAG, "NEXUS: Attempting to start Termux")
             val result = application.startForegroundService(intent)
             Log.i(TAG, "NEXUS: Termux startService result = $result")
+            log("Termux launch: $result")
         } catch (e: Exception) {
             Log.e(TAG, "NEXUS: Could not trigger Termux", e)
+            log("Termux launch FAILED: ${e.message}")
         }
     }
 
