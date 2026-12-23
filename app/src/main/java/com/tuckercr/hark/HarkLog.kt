@@ -17,7 +17,10 @@ object HarkLog {
     private val writer = Executors.newSingleThreadExecutor()
     private var uri: Uri? = null
 
-    fun add(context: Context, message: String) {
+    fun add(
+        context: Context,
+        message: String,
+    ) {
         Log.i("HarkLog", message)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val time = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
@@ -31,7 +34,10 @@ object HarkLog {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun append(context: Context, line: String) {
+    private fun append(
+        context: Context,
+        line: String,
+    ) {
         val target = uri ?: find(context) ?: create(context)
         uri = target
         checkNotNull(context.contentResolver.openOutputStream(target, "wa")).use {
@@ -42,13 +48,18 @@ object HarkLog {
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun find(context: Context): Uri? {
         val files = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        return context.contentResolver.query(
-            files,
-            arrayOf(MediaStore.MediaColumns._ID),
-            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
-            arrayOf("hark-log%"),
-            "${MediaStore.MediaColumns._ID} DESC",
-        )?.use { if (it.moveToFirst()) Uri.withAppendedPath(files, it.getLong(0).toString()) else null }
+        val found =
+            context.contentResolver
+                .query(
+                    files,
+                    arrayOf(MediaStore.MediaColumns._ID),
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+                    arrayOf("hark-log%"),
+                    "${MediaStore.MediaColumns._ID} DESC",
+                )
+        return found?.use {
+            if (it.moveToFirst()) Uri.withAppendedPath(files, it.getLong(0).toString()) else null
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
