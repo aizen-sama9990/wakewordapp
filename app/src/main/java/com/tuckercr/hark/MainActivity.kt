@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (isFinishing) { // Only stop if NOT a configuration change
-            startService(ListenerService.createStopForegroundIntent(this))
+            // Keep ListenerService running when the Activity is dismissed.
             // Mute is not persisted: the next launch listens again.
             viewModel.setMuted(false)
         }
